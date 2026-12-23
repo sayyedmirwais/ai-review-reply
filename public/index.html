@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ReviewReply — AI Review Manager</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: Arial, sans-serif; background: #f0f4f8; color: #1a1a1a; }
+
+    .topbar {
+      background: #1a73e8; color: white; padding: 14px 24px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .topbar h1 { font-size: 18px; }
+    .topbar span { font-size: 13px; opacity: 0.85; }
+    .logout { color: white; text-decoration: none; font-size: 13px;
+      border: 1px solid rgba(255,255,255,0.5); padding: 4px 12px; border-radius: 4px; }
+    .logout:hover { background: rgba(255,255,255,0.15); }
+
+    .container { max-width: 900px; margin: 0 auto; padding: 24px 16px; }
+
+    /* Login screen */
+    #loginScreen {
+      text-align: center; padding: 60px 20px;
+      background: white; border-radius: 12px; margin-top: 40px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    }
+    #loginScreen h2 { font-size: 22px; margin-bottom: 8px; }
+    #loginScreen p { color: #555; margin-bottom: 28px; font-size: 14px; line-height: 1.6; }
+    .btn-google {
+      display: inline-flex; align-items: center; gap: 10px;
+      background: #1a73e8; color: white; padding: 12px 24px;
+      border-radius: 6px; text-decoration: none; font-size: 15px; font-weight: bold;
+    }
+    .btn-google:hover { background: #1557b0; }
+
+    /* Selectors */
+    .selectors { display: flex; gap: 12px; margin-bottom: 20px; flex-wrap: wrap; }
+    select {
+      flex: 1; min-width: 200px; padding: 10px 12px; border-radius: 6px;
+      border: 1px solid #ccc; font-size: 14px; background: white;
+    }
+    .btn-load {
+      padding: 10px 20px; background: #1a73e8; color: white;
+      border: none; border-radius: 6px; font-size: 14px;
+      font-weight: bold; cursor: pointer;
+    }
+    .btn-load:hover { background: #1557b0; }
+    .btn-load:disabled { background: #aaa; cursor: not-allowed; }
+
+    /* Stats */
+    .stats { display: flex; gap: 12px; margin-bottom: 20px; }
+    .stat {
+      flex: 1; background: white; border-radius: 8px; padding: 14px;
+      text-align: center; border: 1px solid #e0e0e0;
+    }
+    .stat .num { font-size: 28px; font-weight: bold; }
+    .stat .lbl { font-size: 11px; color: #666; margin-top: 2px; }
+    .stat.red .num { color: #d93025; }
+    .stat.green .num { color: #34a853; }
+    .stat.blue .num { color: #1a73e8; }
+
+    /* Filter tabs */
+    .tabs { display: flex; gap: 4px; margin-bottom: 16px; }
+    .tab {
+      padding: 7px 16px; border-radius: 20px; font-size: 13px;
+      cursor: pointer; border: 1px solid #ddd; background: white; color: #555;
+    }
+    .tab.active { background: #1a73e8; color: white; border-color: #1a73e8; }
+
+    /* Review cards */
+    .review-card {
+      background: white; border-radius: 10px; padding: 16px;
+      margin-bottom: 12px; border: 1px solid #e0e0e0;
+      border-left: 4px solid #d93025;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+    }
+    .review-card.answered { border-left-color: #34a853; }
+
+    .card-header { display: flex; justify-content: space-between; margin-bottom: 6px; }
+    .reviewer-name { font-weight: bold; font-size: 14px; }
+    .review-date { font-size: 12px; color: #888; }
+    .stars { color: #f4a21d; font-size: 13px; margin-bottom: 6px; }
+    .review-text { font-size: 13px; color: #444; line-height: 1.6; margin-bottom: 10px; }
+    .review-text.empty { color: #999; font-style: italic; }
+
+    .reply-section { background: #f8f9fa; border-radius: 6px; padding: 10px; }
+    .reply-label { font-size: 11px; color: #666; font-weight: bold; margin-bottom: 4px; }
+    textarea {
+      width: 100%; border: 1px solid #ddd; border-radius: 4px;
+      padding: 8px; font-size: 13px; resize: vertical; min-height: 80px;
+      font-family: Arial, sans-serif; line-height: 1.5;
+    }
+    .card-actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+    .btn-action {
+      padding: 7px 14px; border: none; border-radius: 5px;
+      font-size: 12px; font-weight: bold; cursor: pointer;
+    }
+    .btn-generate { background: #f0f4fe; color: #1a73e8; border: 1px solid #c2d7ff; }
+    .btn-generate:hover { background: #d8e8ff; }
+    .btn-post { background: #34a853; color: white; }
+    .btn-post:hover { background: #2a7a41; }
+    .btn-post:disabled { background: #aaa; cursor: not-allowed; }
+    .posted-badge {
+      font-size: 12px; color: #34a853; font-weight: bold; padding: 7px 0;
+    }
+
+    .status-msg { text-align: center; padding: 20px; color: #666; font-size: 14px; }
+    .error-msg { color: #d93025; background: #fce8e6; padding: 12px; border-radius: 6px;
+      font-size: 13px; margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+
+<div class="topbar">
+  <h1>ReviewReply</h1>
+  <div id="userInfo">
+    <a href="/auth/login" class="logout">Connect Google Account</a>
+  </div>
+</div>
+
+<div class="container">
+  <!-- Login screen -->
+  <div id="loginScreen" style="display:none">
+    <h2>AI-Powered Google Review Manager</h2>
+    <p>Connect your Google Business account to see all your reviews,<br>
+    get AI-written responses, and post them directly to Google.</p>
+    <a href="/auth/login" class="btn-google">
+      <svg width="18" height="18" viewBox="0 0 24 24"><path fill="white" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="white" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="white" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="white" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
+      Connect with Google
+    </a>
+    <br><br>
+    <p style="color:#888;font-size:12px;margin-bottom:8px">— or try it first without logging in —</p>
+    <button onclick="loadDemo()" style="padding:10px 24px;background:#f29900;color:white;border:none;border-radius:6px;font-size:14px;font-weight:bold;cursor:pointer;">
+      ▶ Try Demo Mode
+    </button>
+
+    <!-- Live Business Search -->
+    <div style="margin-top:32px;padding:20px;background:#f8f9fa;border-radius:10px;text-align:left;max-width:540px;margin-left:auto;margin-right:auto;">
+      <p style="font-size:14px;font-weight:bold;margin-bottom:4px;color:#333;">Live Business Demo</p>
+      <p style="font-size:12px;color:#888;margin-bottom:12px;">Type any business name — pulls their real Google reviews instantly.</p>
+      <div style="display:flex;gap:8px;">
+        <input id="bizSearchInput" type="text" placeholder="e.g. DR Nails Kitchener"
+          style="flex:1;padding:10px;border:1px solid #ddd;border-radius:5px;font-size:13px;"
+          onkeydown="if(event.key==='Enter') searchBusiness()">
+        <button onclick="searchBusiness()" style="padding:10px 16px;background:#1a73e8;color:white;border:none;border-radius:5px;font-size:13px;font-weight:bold;cursor:pointer;">
+          Search
+        </button>
+      </div>
+      <div id="bizSearchStatus" style="margin-top:8px;font-size:12px;color:#888;"></div>
+    </div>
+  </div>
+
+  <!-- Access denied screen -->
+  <div id="accessDenied" style="display:none;text-align:center;padding:60px 20px;background:white;border-radius:12px;margin-top:40px;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
+    <div style="font-size:48px;margin-bottom:16px;">🚫</div>
+    <h2 style="font-size:22px;margin-bottom:10px;color:#d93025;">Access Denied</h2>
+    <p style="color:#555;font-size:15px;margin-bottom:6px;">Your account is not active on this plan.</p>
+    <p style="color:#555;font-size:14px;">To get access, contact the site administrator.</p>
+  </div>
+
+  <!-- Main app -->
+  <div id="mainApp" style="display:none">
+    <div class="selectors">
+      <select id="accountSelect" onchange="loadLocations()">
+        <option value="">Select business account...</option>
+      </select>
+      <select id="locationSelect">
+        <option value="">Select location...</option>
+      </select>
+      <button class="btn-load" onclick="loadReviews()">Load Reviews</button>
+    </div>
+
+    <div id="errorMsg" class="error-msg" style="display:none"></div>
+
+    <div class="stats" id="statsBar" style="display:none">
+      <div class="stat blue"><div class="num" id="statTotal">0</div><div class="lbl">Total Reviews</div></div>
+      <div class="stat red"><div class="num" id="statUnanswered">0</div><div class="lbl">Need Reply</div></div>
+      <div class="stat green"><div class="num" id="statAnswered">0</div><div class="lbl">Answered</div></div>
+    </div>
+
+    <div class="tabs" id="tabBar" style="display:none">
+      <div class="tab active" onclick="filterReviews('all', this)">All</div>
+      <div class="tab" onclick="filterReviews('unanswered', this)">Needs Reply</div>
+      <div class="tab" onclick="filterReviews('answered', this)">Answered</div>
+    </div>
+
+    <div id="reviewsList"></div>
+  </div>
+</div>
+
+<script>
+let allReviews = [];
+let currentFilter = 'all';
+let currentLocation = '';
+let businessName = '';
+
+async function searchBusiness() {
+  const input = document.getElementById('bizSearchInput').value.trim();
+  const status = document.getElementById('bizSearchStatus');
+  if (!input) { alert('Enter a business name.'); return; }
+  status.textContent = 'Searching...';
+  try {
+    const res = await fetch('/api/search/reviews?business=' + encodeURIComponent(input));
+    const data = await res.json();
+    if (data.error) { status.textContent = data.error; return; }
+    businessName = data.businessName || input;
+    allReviews = data.reviews;
+    document.getElementById('loginScreen').style.display = 'none';
+    document.getElementById('mainApp').style.display = 'block';
+    document.getElementById('userInfo').innerHTML = `<span style="font-size:13px;opacity:0.85">Demo: ${businessName}</span>`;
+    document.getElementById('statsBar').style.display = 'flex';
+    document.getElementById('tabBar').style.display = 'flex';
+    updateStats();
+    renderReviews();
+  } catch(e) {
+    status.textContent = 'Error: ' + e.message;
+  }
+}
+
+async function init() {
+  // Check for error in URL
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('error') === 'access_denied') {
+    document.getElementById('loginScreen').style.display = 'none';
+    document.getElementById('mainApp').style.display = 'none';
+    document.getElementById('accessDenied').style.display = 'block';
+    return;
+  }
+
+  const res = await fetch('/api/user');
+  const data = await res.json();
+  if (data.loggedIn) {
+    document.getElementById('loginScreen').style.display = 'none';
+    document.getElementById('mainApp').style.display = 'block';
+    document.getElementById('userInfo').innerHTML =
+      `<span>${data.user.name}</span> &nbsp;
+       <a href="/auth/logout" class="logout">Logout</a>`;
+    loadAccounts();
+  } else {
+    document.getElementById('loginScreen').style.display = 'block';
+    document.getElementById('mainApp').style.display = 'none';
+  }
+}
+
+async function loadAccounts() {
+  try {
+    const res = await fetch('/api/accounts');
+    const accounts = await res.json();
+    const sel = document.getElementById('accountSelect');
+    sel.innerHTML = '<option value="">Select business account...</option>';
+    accounts.forEach(a => {
+      sel.innerHTML += `<option value="${a.name}">${a.accountName || a.name}</option>`;
+    });
+  } catch(e) { showError('Could not load accounts: ' + e.message); }
+}
+
+async function loadLocations() {
+  const accountId = document.getElementById('accountSelect').value;
+  if (!accountId) return;
+  try {
+    const res = await fetch('/api/locations/' + encodeURIComponent(accountId));
+    const locs = await res.json();
+    const sel = document.getElementById('locationSelect');
+    sel.innerHTML = '<option value="">Select location...</option>';
+    locs.forEach(l => {
+      sel.innerHTML += `<option value="${l.name}">${l.title || l.name}</option>`;
+    });
+    if (locs.length === 1) {
+      sel.value = locs[0].name;
+      businessName = locs[0].title || '';
+    }
+  } catch(e) { showError('Could not load locations: ' + e.message); }
+}
+
+async function loadReviews() {
+  const locationId = document.getElementById('locationSelect').value;
+  if (!locationId) { showError('Please select a location first.'); return; }
+  currentLocation = locationId;
+  const loc = document.getElementById('locationSelect');
+  businessName = loc.options[loc.selectedIndex].text;
+
+  document.getElementById('reviewsList').innerHTML = '<div class="status-msg">Loading reviews...</div>';
+  hideError();
+
+  try {
+    const res = await fetch('/api/reviews/' + encodeURIComponent(locationId));
+    if (!res.ok) {
+      const err = await res.json();
+      showError('Error loading reviews: ' + (err.error || res.statusText));
+      return;
+    }
+    allReviews = await res.json();
+    updateStats();
+    renderReviews();
+    document.getElementById('statsBar').style.display = 'flex';
+    document.getElementById('tabBar').style.display = 'flex';
+  } catch(e) { showError('Failed to load reviews: ' + e.message); }
+}
+
+function updateStats() {
+  const unanswered = allReviews.filter(r => !r.hasReply).length;
+  document.getElementById('statTotal').textContent = allReviews.length;
+  document.getElementById('statUnanswered').textContent = unanswered;
+  document.getElementById('statAnswered').textContent = allReviews.length - unanswered;
+}
+
+function filterReviews(filter, tabEl) {
+  currentFilter = filter;
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  tabEl.classList.add('active');
+  renderReviews();
+}
+
+function starStr(rating) {
+  const map = { ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5 };
+  const n = map[rating] || 0;
+  return '★'.repeat(n) + '☆'.repeat(5 - n) + ` ${n}/5`;
+}
+
+function formatDate(dateStr) {
+  if (!dateStr) return '';
+  return new Date(dateStr).toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+function renderReviews() {
+  let reviews = allReviews;
+  if (currentFilter === 'unanswered') reviews = reviews.filter(r => !r.hasReply);
+  if (currentFilter === 'answered') reviews = reviews.filter(r => r.hasReply);
+
+  if (reviews.length === 0) {
+    document.getElementById('reviewsList').innerHTML = '<div class="status-msg">No reviews in this category.</div>';
+    return;
+  }
+
+  document.getElementById('reviewsList').innerHTML = reviews.map((r, i) => `
+    <div class="review-card ${r.hasReply ? 'answered' : ''}" id="card-${r.reviewId}">
+      <div class="card-header">
+        <span class="reviewer-name">${r.name}</span>
+        <span class="review-date">${formatDate(r.date)}</span>
+      </div>
+      <div class="stars">${starStr(r.rating)}</div>
+      <div class="review-text ${!r.text ? 'empty' : ''}">${r.text || '(No review text — rating only)'}</div>
+
+      <div class="reply-section">
+        <div class="reply-label">${r.hasReply ? 'CURRENT REPLY' : 'AI REPLY DRAFT'}</div>
+        <textarea id="reply-${r.reviewId}" placeholder="Click Generate Reply to get an AI-written response...">${r.replyText || ''}</textarea>
+        <div class="card-actions">
+          ${!r.hasReply ? `
+            <select id="tone-${r.reviewId}" style="padding:6px 10px;border:1px solid #ddd;border-radius:5px;font-size:12px;background:white;cursor:pointer;">
+              <option value="natural">Natural</option>
+              <option value="human">Human / Casual</option>
+              <option value="professional">Professional</option>
+            </select>
+            <button class="btn-action btn-generate" onclick="generateReply('${r.reviewId}', '${encodeURIComponent(r.name)}', '${r.rating}', '${encodeURIComponent(r.text || '')}')">
+              ✨ Generate Reply
+            </button>
+            <button class="btn-action btn-post" id="post-${r.reviewId}" onclick="postReply('${r.reviewId}')">
+              Post to Google
+            </button>
+          ` : `<span class="posted-badge">✓ Already replied</span>`}
+        </div>
+      </div>
+    </div>
+  `).join('');
+}
+
+async function generateReply(reviewId, encodedName, rating, encodedText) {
+  const name = decodeURIComponent(encodedName);
+  const text = decodeURIComponent(encodedText);
+  const tone = document.getElementById('tone-' + reviewId)?.value || 'natural';
+  const textarea = document.getElementById('reply-' + reviewId);
+  textarea.value = 'Generating...';
+  textarea.disabled = true;
+
+  try {
+    const res = await fetch('/api/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reviewerName: name, rating, reviewText: text, businessName, tone })
+    });
+    const data = await res.json();
+    textarea.value = data.reply || 'Could not generate reply.';
+  } catch(e) {
+    textarea.value = 'Error generating reply. Check your Anthropic API key.';
+  }
+  textarea.disabled = false;
+}
+
+async function postReply(reviewId) {
+  const replyText = document.getElementById('reply-' + reviewId).value.trim();
+  if (!replyText) { alert('Please generate or write a reply first.'); return; }
+
+  const btn = document.getElementById('post-' + reviewId);
+  btn.disabled = true;
+  btn.textContent = 'Posting...';
+
+  try {
+    const res = await fetch('/api/reply', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ locationId: currentLocation, reviewId, replyText })
+    });
+    const data = await res.json();
+    if (data.success) {
+      const card = document.getElementById('card-' + reviewId);
+      card.classList.add('answered');
+      card.querySelector('.card-actions').innerHTML = '<span class="posted-badge">✓ Reply posted to Google!</span>';
+      updateStats();
+    } else {
+      btn.disabled = false;
+      btn.textContent = 'Post to Google';
+      showError('Failed to post: ' + (data.error || 'Unknown error'));
+    }
+  } catch(e) {
+    btn.disabled = false;
+    btn.textContent = 'Post to Google';
+    showError('Failed to post reply: ' + e.message);
+  }
+}
+
+function showError(msg) {
+  const el = document.getElementById('errorMsg');
+  el.textContent = msg;
+  el.style.display = 'block';
+}
+function hideError() {
+  document.getElementById('errorMsg').style.display = 'none';
+}
+
+async function loadDemo() {
+  document.getElementById('loginScreen').style.display = 'none';
+  document.getElementById('mainApp').style.display = 'block';
+  document.getElementById('userInfo').innerHTML = '<span style="color:white;font-size:13px">🟡 Demo Mode — Sample Reviews</span>';
+  document.getElementById('accountSelect').closest('.selectors').style.display = 'none';
+  businessName = 'DR Nails — Kitchener';
+  const res = await fetch('/api/demo/reviews');
+  allReviews = await res.json();
+  currentLocation = 'demo';
+  updateStats();
+  renderReviews();
+  document.getElementById('statsBar').style.display = 'flex';
+  document.getElementById('tabBar').style.display = 'flex';
+}
+
+init();
+</script>
+</body>
+</html>
